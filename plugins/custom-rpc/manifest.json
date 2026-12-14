@@ -5,7 +5,7 @@
 	"description": "Set a fully custom Rich Presence activity on your profile.",
 	"author": "kmmiio99o",
 	"icon": "GameControllerIcon",
-	"version": "1.1.1",
+	"version": "1.1.2",
 	"dependencies": {
 		"valenced.api": { "version": ">=1 <2" },
 		"discord": { "version": "*" }
