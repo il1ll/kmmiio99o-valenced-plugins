@@ -10,13 +10,7 @@ import { registerImagePages } from './ui/routes'
 import Settings from './ui/Settings'
 import type { CustomRpcStorage } from './types'
 
-const RESEND_EVENTS = [
-	'CONNECTION_OPEN',
-	'POST_CONNECTION_OPEN',
-	'CONNECTION_RESUMED',
-]
-
-const WATCH_MS = 30000
+const RESEND_EVENTS = ['POST_CONNECTION_OPEN', 'CONNECTION_RESUMED']
 
 function isShowing() {
 	const store = (Stores as any).LocalActivityStore
@@ -30,32 +24,31 @@ function isShowing() {
 }
 
 function keepAlive(cleanup: (fn: () => unknown) => void) {
-	let timer: ReturnType<typeof setTimeout> | undefined
-	const resend = (delay: number) => {
-		if (timer) clearTimeout(timer)
-		timer = setTimeout(() => {
-			timer = undefined
-			if (!pluginState.pluginStopped && getSettings().enabled)
-				void applyActivity()
-		}, delay)
+	const allowed = () => !pluginState.pluginStopped && getSettings().enabled
+	const resend = () => {
+		if (allowed()) void applyActivity()
 	}
-	const onEvent = () => resend(1500)
+	const restore = () => {
+		if (allowed() && !isShowing()) void applyActivity()
+	}
 	for (const type of RESEND_EVENTS) {
-		Dispatcher.subscribe(type, onEvent)
-		cleanup(() => Dispatcher.unsubscribe(type, onEvent))
+		Dispatcher.subscribe(type, resend)
+		cleanup(() => Dispatcher.unsubscribe(type, resend))
 	}
 	const subscription = AppState.addEventListener('change', state => {
-		if (state === 'active') resend(500)
+		if (state === 'active') restore()
 	})
-	const watch = setInterval(() => {
-		if (pluginState.pluginStopped || !getSettings().enabled) return
-		if (AppState.currentState === 'active' && !isShowing()) resend(0)
-	}, WATCH_MS)
-	cleanup(() => {
-		subscription.remove()
-		clearInterval(watch)
-		if (timer) clearTimeout(timer)
-	})
+	cleanup(() => subscription.remove())
+	const store = (Stores as any).LocalActivityStore
+	let showing = isShowing()
+	const onChange = () => {
+		const now = isShowing()
+		const lost = showing && !now
+		showing = now
+		if (lost) restore()
+	}
+	store?.addChangeListener?.(onChange)
+	cleanup(() => store?.removeChangeListener?.(onChange))
 }
 
 export default plugin<{ jsonStorage: CustomRpcStorage }>({
